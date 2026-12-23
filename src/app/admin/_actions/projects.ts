@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma, toDbDate } from "@/lib/prisma";
-import { requireAccess } from "@/lib/access";
+import { getAccess, requireAccess } from "@/lib/access";
 import { logActivity } from "@/lib/activity";
-import { readUpload } from "@/lib/files";
+import { detectFile, MAX_FILE_BYTES, UPLOAD_CHUNK_BYTES } from "@/lib/files";
 import { DONE_STATUS, isTaskPriority, isTaskStatus, statusLabel } from "@/lib/project-tasks";
 import { firstError, formObject, optionalDate, optionalText, optionalUuid, type FormState } from "@/lib/admin/form";
 
@@ -353,39 +353,157 @@ export async function deleteTask(id: string): Promise<TaskResult> {
   return {};
 }
 
-/* ---------- atualizações ---------- */
+/* ---------- envolvidos ---------- */
 
-export async function addNote(projectId: string, _: FormState, formData: FormData): Promise<FormState> {
+export async function addProjectMember(projectId: string, userId: string) {
   const user = await requireAccess("projetos", 2);
-  const text = String(formData.get("text") ?? "").trim();
-  if (!text) return { error: "Escreva a atualização." };
-  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { name: true } });
-  if (!project) return { error: "Projeto não encontrado." };
-  await prisma.projectNote.create({ data: { projectId, text: text.slice(0, 4000), author: user.name } });
-  await logActivity(user, "comentou", "projeto", `Registrou uma atualização em ${project.name}`, projectId);
+  const [project, member] = await Promise.all([
+    prisma.project.findUnique({ where: { id: projectId }, select: { name: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+  ]);
+  if (!project || !member) return;
+  await prisma.projectMember.upsert({ where: { projectId_userId: { projectId, userId } }, create: { projectId, userId }, update: {} });
+  await systemNote(projectId, user.name, `Adicionou ${member.name} ao projeto.`);
+  await logActivity(user, "editou", "projeto", `Adicionou ${member.name} ao projeto ${project.name}`, projectId);
   refresh();
-  return { success: "Atualização registrada." };
 }
 
-export async function deleteNote(id: string) {
+export async function removeProjectMember(projectId: string, userId: string) {
+  const user = await requireAccess("projetos", 2);
+  const member = await prisma.projectMember.findUnique({
+    where: { projectId_userId: { projectId, userId } },
+    select: { user: { select: { name: true } }, project: { select: { name: true } } },
+  });
+  if (!member) return;
+  await prisma.projectMember.delete({ where: { projectId_userId: { projectId, userId } } });
+  await systemNote(projectId, user.name, `Removeu ${member.user.name} do projeto.`);
+  await logActivity(user, "editou", "projeto", `Removeu ${member.user.name} do projeto ${member.project.name}`, projectId);
+  refresh();
+}
+
+/* ---------- anotações ---------- */
+
+export type NoteResult = { error?: string };
+
+export async function addNote(projectId: string, text: string): Promise<NoteResult> {
+  const user = await requireAccess("projetos", 2);
+  const clean = text.trim();
+  if (!clean) return { error: "Escreva a anotação." };
+  if (clean.length > 4000) return { error: "Use até 4.000 caracteres." };
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { name: true } });
+  if (!project) return { error: "Projeto não encontrado." };
+  await prisma.projectNote.create({ data: { projectId, text: clean, author: user.name, authorId: user.id } });
+  await logActivity(user, "comentou", "projeto", `Registrou uma anotação em ${project.name}`, projectId);
+  refresh();
+  return {};
+}
+
+/** Só quem escreveu (ou quem pode excluir no módulo) mexe no texto da anotação. */
+async function ownNote(id: string) {
+  const access = await getAccess();
+  const user = await requireAccess("projetos", 2);
+  const note = await prisma.projectNote.findFirst({ where: { id, kind: "nota" }, select: { authorId: true } });
+  if (!note) return null;
+  const mine = note.authorId === user.id || (access?.level("projetos") ?? 0) >= 3;
+  return mine ? user : null;
+}
+
+export async function updateNote(id: string, text: string): Promise<NoteResult> {
+  const clean = text.trim();
+  if (!clean) return { error: "A anotação não pode ficar vazia." };
+  if (clean.length > 4000) return { error: "Use até 4.000 caracteres." };
+  if (!(await ownNote(id))) return { error: "Só quem escreveu pode editar esta anotação." };
+  await prisma.projectNote.update({ where: { id }, data: { text: clean, editedAt: new Date() } });
+  refresh();
+  return {};
+}
+
+export async function pinNote(id: string, pinned: boolean) {
   await requireAccess("projetos", 2);
+  await prisma.projectNote.updateMany({ where: { id, kind: "nota" }, data: { pinned } });
+  refresh();
+}
+
+export async function deleteNote(id: string): Promise<NoteResult> {
+  if (!(await ownNote(id))) return { error: "Só quem escreveu pode excluir esta anotação." };
   await prisma.projectNote.deleteMany({ where: { id, kind: "nota" } });
   refresh();
+  return {};
 }
 
 /* ---------- documentação ---------- */
 
-export async function uploadProjectFile(projectId: string, _: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireAccess("projetos", 2);
-  const file = await readUpload(formData);
-  if ("error" in file) return { error: file.error };
-  const label = String(formData.get("label") ?? "").trim().slice(0, 80) || null;
-  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { name: true } });
+/**
+ * Envio em partes: a Vercel aceita no máximo 4,5 MB por requisição, então cada arquivo (até 10 MB)
+ * sobe em pedaços. A primeira parte cria o registro (incompleto) e as demais são somadas no banco.
+ */
+export type UploadResult = { error?: string; fileId?: string };
+
+const chunkOf = (formData: FormData) => {
+  const chunk = formData.get("chunk");
+  return chunk instanceof Blob && chunk.size > 0 && chunk.size <= UPLOAD_CHUNK_BYTES + 1024 ? chunk : null;
+};
+
+export async function startProjectUpload(projectId: string, name: string, size: number, formData: FormData): Promise<UploadResult> {
+  await requireAccess("projetos", 2);
+  const chunk = chunkOf(formData);
+  if (!chunk) return { error: "Falha ao ler o arquivo." };
+  if (!Number.isInteger(size) || size <= 0) return { error: "Arquivo vazio." };
+  if (size > MAX_FILE_BYTES) return { error: "Cada arquivo pode ter no máximo 10 MB." };
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { id: true } });
   if (!project) return { error: "Projeto não encontrado." };
-  await prisma.projectFile.create({ data: { projectId, label, ...file } });
-  await logActivity(user, "anexou", "projeto", `Anexou "${label ?? file.name}" ao projeto ${project.name}`, projectId);
+
+  const bytes = Buffer.from(await chunk.arrayBuffer());
+  const mime = detectFile(bytes, name);
+  if (!mime) return { error: "Formato não suportado. Envie PDF, imagem, XML, CSV, TXT, DOCX, XLSX ou ZIP." };
+
+  // Envios interrompidos há mais de 1 hora são descartados.
+  await prisma.projectFile.deleteMany({ where: { complete: false, createdAt: { lt: new Date(Date.now() - 3600_000) } } });
+  const complete = bytes.length === size;
+  const file = await prisma.projectFile.create({
+    data: { projectId, name: name.slice(0, 160), mime, size, data: new Uint8Array(bytes), complete },
+    select: { id: true },
+  });
+  if (complete) await fileDone(file.id);
+  return { fileId: file.id };
+}
+
+export async function appendProjectUpload(fileId: string, formData: FormData): Promise<UploadResult> {
+  await requireAccess("projetos", 2);
+  const chunk = chunkOf(formData);
+  if (!chunk) return { error: "Falha ao ler o arquivo." };
+  const bytes = Buffer.from(await chunk.arrayBuffer());
+  const updated = await prisma.$executeRaw`
+    UPDATE "project_files" SET "data" = "data" || ${bytes}
+    WHERE "id" = ${fileId}::uuid AND "complete" = false AND octet_length("data") + ${bytes.length} <= "size"`;
+  if (updated !== 1) return { error: "O envio foi interrompido. Tente de novo." };
+  const [row] = await prisma.$queryRaw<{ received: number; size: number }[]>`
+    SELECT octet_length("data")::int AS received, "size" FROM "project_files" WHERE "id" = ${fileId}::uuid`;
+  if (row && row.received === row.size) await fileDone(fileId);
+  return { fileId };
+}
+
+/** Última parte recebida: libera o arquivo e registra no histórico. */
+async function fileDone(fileId: string) {
+  const user = await requireAccess("projetos", 2);
+  const file = await prisma.projectFile.update({
+    where: { id: fileId },
+    data: { complete: true },
+    select: { name: true, projectId: true, project: { select: { name: true } } },
+  });
+  await logActivity(user, "anexou", "projeto", `Anexou "${file.name}" ao projeto ${file.project.name}`, file.projectId);
+}
+
+/** Envio cancelado no meio: apaga a parte já recebida. */
+export async function cancelProjectUpload(fileId: string) {
+  await requireAccess("projetos", 2);
+  await prisma.projectFile.deleteMany({ where: { id: fileId, complete: false } });
+}
+
+/** Fim do lote: atualiza a lista de arquivos uma vez só. */
+export async function finishProjectUploads() {
+  await requireAccess("projetos", 2);
   refresh();
-  return { success: "Arquivo anexado." };
 }
 
 export async function deleteProjectFile(fileId: string) {

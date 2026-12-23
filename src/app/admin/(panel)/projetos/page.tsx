@@ -4,7 +4,6 @@ import ActionForm, { ConfirmButton } from "@/components/admin/ActionForm";
 import Avatar from "@/components/admin/Avatar";
 import { DocumentBadge, StatusBadge } from "@/components/admin/Badges";
 import StageBadge from "@/components/admin/StageBadge";
-import Files from "@/components/admin/Files";
 import { fromDbDate, prisma } from "@/lib/prisma";
 import { getTeam } from "@/lib/activity";
 import { getAccess, requireAccess } from "@/lib/access";
@@ -12,11 +11,12 @@ import { shortDate } from "@/lib/admin/format";
 import QuoteList, { quoteListSelect } from "@/components/admin/QuoteList";
 import { getColumns } from "@/lib/project-columns";
 import { typeOf } from "@/lib/documents";
-import { archiveProject, archiveProjectAndClose, deleteProject, deleteProjectFile, saveProject, uploadProjectFile } from "../../_actions/projects";
+import { archiveProject, archiveProjectAndClose, deleteProject, saveProject } from "../../_actions/projects";
 import Board, { type Card } from "./Board";
 import ModalShell from "./ModalShell";
 import ProjectFields from "./ProjectFields";
-import { Updates } from "./ProjectParts";
+import { Members, Notes } from "./ProjectParts";
+import ProjectFiles from "./ProjectFiles";
 import TaskBoard from "./TaskBoard";
 import ProjectPicker, { type PickerProject } from "./ProjectPicker";
 import { Empty } from "@/components/admin/PageHeader";
@@ -52,7 +52,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         client: { select: { name: true, company: true } },
         owner: { select: { name: true, image: true } },
         tasks: { select: { done: true, dueDate: true } },
-        _count: { select: { files: true } },
+        _count: { select: { files: { where: { complete: true } } } },
         quotes: { select: { number: true }, orderBy: { createdAt: "desc" }, take: 1 },
       },
       orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -63,11 +63,13 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           include: {
             client: { select: { id: true, name: true, company: true, phone: true } },
             lead: { select: { id: true, name: true, status: true } },
-            owner: { select: { name: true, image: true } },
+            owner: { select: { id: true, name: true, image: true } },
+            members: { select: { user: { select: { id: true, name: true, image: true } } }, orderBy: { createdAt: "asc" } },
             tasks: { include: taskInclude, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
-            updates: { orderBy: { createdAt: "desc" }, take: 100 },
-            files: { select: { id: true, name: true, label: true, size: true, mime: true, createdAt: true }, orderBy: { createdAt: "desc" } },
-            projectDocuments: { select: { id: true, number: true, title: true, type: true, status: true, version: true }, orderBy: { updatedAt: "desc" } },
+            updates: { include: { authorUser: { select: { image: true } } }, orderBy: { createdAt: "desc" }, take: 200 },
+            files: { where: { complete: true }, select: { id: true, name: true, size: true, mime: true, createdAt: true }, orderBy: { createdAt: "desc" } },
+            // Dentro do projeto só se gera o termo de abertura (os demais tipos seguem no módulo Documentos).
+            projectDocuments: { where: { type: "tap" }, select: { id: true, number: true, title: true, type: true, status: true, version: true }, orderBy: { updatedAt: "desc" } },
             quotes: { select: quoteListSelect, orderBy: { createdAt: "desc" } },
           },
         })
@@ -262,25 +264,26 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                   👤 Lead: {open.lead.name} <StatusBadge value={open.lead.status} />
                 </Link>
               )}
-              {open.owner && (
-                <span className="adm-owner">
-                  <Avatar name={open.owner.name} image={open.owner.image} size={22} /> {open.owner.name}
-                </span>
-              )}
               {open.dueDate && <span>📅 Entrega {shortDate(fromDbDate(open.dueDate))}</span>}
             </div>
-            <nav className="adm-modal-links" aria-label="Links do projeto">
-              <Link href={`/admin/contratos/novo?projeto=${open.id}`} className="adm-btn small">
-                Gerar contrato
-              </Link>
-              {linkLabels.map(({ key, label }) =>
-                open[key] ? (
-                  <a key={key} href={open[key]!} target="_blank" rel="noopener noreferrer" className="adm-btn ghost small">
-                    {label} ↗
-                  </a>
-                ) : null,
-              )}
-            </nav>
+            <Members
+              projectId={open.id}
+              owner={open.owner}
+              members={open.members.map((m) => m.user)}
+              team={team}
+              canEdit={level >= 2}
+            />
+            {linkLabels.some(({ key }) => open[key]) && (
+              <nav className="adm-modal-links" aria-label="Links do projeto">
+                {linkLabels.map(({ key, label }) =>
+                  open[key] ? (
+                    <a key={key} href={open[key]!} target="_blank" rel="noopener noreferrer" className="adm-btn ghost small">
+                      {label} ↗
+                    </a>
+                  ) : null,
+                )}
+              </nav>
+            )}
           </header>
 
           <div className="adm-modal-body">
@@ -306,10 +309,23 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                 </section>
               )}
               <section>
-                <h3>Atualizações</h3>
-                <Updates
+                <h3>Anotações</h3>
+                <Notes
                   projectId={open.id}
-                  notes={open.updates.map((n) => ({ id: n.id, text: n.text, author: n.author, kind: n.kind, createdAt: n.createdAt.toISOString() }))}
+                  me={access?.user.id ?? ""}
+                  canEdit={level >= 2}
+                  canModerate={level >= 3}
+                  notes={open.updates.map((n) => ({
+                    id: n.id,
+                    text: n.text,
+                    author: n.author,
+                    authorId: n.authorId,
+                    image: n.authorUser?.image ?? null,
+                    kind: n.kind,
+                    pinned: n.pinned,
+                    edited: Boolean(n.editedAt),
+                    createdAt: n.createdAt.toISOString(),
+                  }))}
                 />
               </section>
               <details className="adm-modal-edit">
@@ -322,12 +338,10 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             <aside className="adm-modal-side">
               <section>
                 <h3>Documentação</h3>
-                <Files
-                  type="projeto"
+                <ProjectFiles
+                  projectId={open.id}
                   files={open.files.map((f) => ({ ...f, createdAt: f.createdAt.toISOString() }))}
-                  upload={uploadProjectFile.bind(null, open.id)}
-                  remove={deleteProjectFile}
-                  suggestions={["Briefing", "Contrato", "Layout aprovado", "Logo e identidade", "Textos do cliente", "Acessos"]}
+                  canEdit={level >= 2}
                 />
               </section>
               <Can module="orcamentos" level={1}>
@@ -344,20 +358,20 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
               <Can module="documentos" level={1}>
                 <section>
                   <div className="adm-card-head">
-                    <h3>Documentos oficiais</h3>
+                    <h3>Termo de abertura</h3>
                     <Can module="documentos" level={2}>
-                      <Link href={`/admin/documentos/novo?projeto=${open.id}`}>+ Novo</Link>
+                      <Link href={`/admin/documentos/novo?projeto=${open.id}&tipo=tap`}>+ Gerar</Link>
                     </Can>
                   </div>
                   {open.projectDocuments.length === 0 ? (
-                    <p className="adm-card-sub">Termo de abertura, escopo, MER, aprovação de layout… nenhum ainda.</p>
+                    <p className="adm-card-sub">Nenhum termo de abertura gerado ainda.</p>
                   ) : (
                     <ul className="adm-list compact">
                       {open.projectDocuments.map((d) => (
                         <li key={d.id}>
                           <Link href={`/admin/documentos/${d.id}`}>
                             <span>
-                              <strong>{typeOf(d.type).short}</strong>
+                              <strong>{d.title || typeOf(d.type).short}</strong>
                               <small>
                                 {d.number} · v{d.version}
                               </small>

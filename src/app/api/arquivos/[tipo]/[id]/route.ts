@@ -22,7 +22,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ tipo
     tipo === "cliente"
       ? await prisma.clientFile.findUnique({ where: { id }, select })
       : tipo === "projeto"
-        ? await prisma.projectFile.findUnique({ where: { id }, select })
+        ? await prisma.projectFile.findFirst({ where: { id, complete: true }, select })
         : tipo === "financeiro"
           ? await prisma.financeFile.findUnique({ where: { id }, select })
           : tipo === "notafiscal"

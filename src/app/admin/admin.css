@@ -2354,6 +2354,333 @@
   flex: 1;
 }
 
+/* modal do projeto: envolvidos */
+.adm-members {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.adm-members-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.adm-members ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.adm-members li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px 0 4px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 500;
+}
+.adm-members li small {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-tint);
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 600;
+}
+.adm-members li.none {
+  padding: 0 12px;
+  color: var(--muted);
+}
+.adm-members li button {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+.adm-members li button:hover {
+  background: var(--err-bg);
+  color: var(--err);
+}
+.adm-root .adm-members-add {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px dashed var(--line-strong);
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+}
+.adm-root .adm-members-add:hover,
+.adm-root .adm-members-add.is-open {
+  border-color: var(--blue);
+  background: var(--bg-tint);
+}
+
+/* modal do projeto: documentação (vários arquivos) */
+.adm-pfiles {
+  display: grid;
+  gap: 12px;
+}
+.adm-pfiles-drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px 12px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--line-strong);
+  background: var(--bg-soft);
+  text-align: center;
+  color: var(--blue);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.adm-pfiles-drop:hover,
+.adm-pfiles-drop.over,
+.adm-pfiles-drop:focus-within {
+  border-color: var(--blue);
+  background: var(--bg-tint);
+}
+.adm-pfiles-drop.busy {
+  cursor: progress;
+  opacity: 0.8;
+}
+.adm-pfiles-drop input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.adm-pfiles-drop strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.adm-pfiles-drop small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.adm-pfiles-queue {
+  display: grid;
+  gap: 6px;
+}
+.adm-pfiles-queue li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  font-size: 12.5px;
+}
+.adm-pfiles-queue .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-pfiles-queue .state {
+  color: var(--muted);
+  font-weight: 600;
+}
+.adm-pfiles-queue li.done .state {
+  color: var(--ok);
+}
+.adm-pfiles-queue li.error .state {
+  color: var(--err);
+}
+.adm-pfiles-queue .bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+.adm-pfiles-queue .bar span {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  transition: width 0.2s;
+}
+.adm-pfiles-queue li.clear button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--blue);
+}
+.adm-pfiles-list {
+  display: grid;
+  gap: 8px;
+}
+.adm-pfiles-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.adm-pfiles .adm-files-empty {
+  margin-bottom: 0;
+}
+
+/* modal do projeto: anotações */
+.adm-notes {
+  display: grid;
+  gap: 14px;
+}
+.adm-notes-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  justify-self: start;
+  border-radius: 12px;
+  background: var(--bg-soft);
+}
+.adm-notes-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 0;
+  background: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.adm-notes-tabs button span {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.adm-notes-tabs button.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.adm-notes-composer {
+  display: grid;
+  gap: 8px;
+}
+.adm-notes-composer textarea {
+  width: 100%;
+  resize: vertical;
+}
+.adm-notes-composer > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.adm-notes-composer > div small {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.adm-notes-empty {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--line-strong);
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.adm-notes-list {
+  display: grid;
+  gap: 10px;
+}
+.adm-notes-list li {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.adm-notes-list li.pinned {
+  border-color: var(--active-line);
+  background: var(--bg-tint);
+}
+.adm-note-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.adm-note-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+.adm-note-head time,
+.adm-note-head small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.adm-note-pin {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.adm-note-actions {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.adm-notes-list li:hover .adm-note-actions,
+.adm-note-actions:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .adm-note-actions {
+    opacity: 1;
+  }
+}
+.adm-note-actions button {
+  padding: 3px 8px;
+  border-radius: 8px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.adm-note-actions button:hover {
+  background: var(--bg-soft);
+  color: var(--blue);
+}
+.adm-note-actions button.danger:hover {
+  background: var(--err-bg);
+  color: var(--err);
+}
+.adm-note-body p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* projetos: barra de seleção + kanban de tarefas do projeto */
 .adm-pj {
   display: grid;

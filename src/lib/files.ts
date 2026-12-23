@@ -1,6 +1,8 @@
 import "server-only";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** Tamanho de cada parte no envio em pedaços (abaixo do limite de 4,5 MB por requisição da Vercel). */
+export const UPLOAD_CHUNK_BYTES = 3 * 1024 * 1024;
 
 const extMime: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
