@@ -295,7 +295,7 @@ export default function Board({ columns: initialColumns, cards: initial, can }: 
                         setOver(null);
                       }}
                     >
-                      <Link href={`/admin/projetos?projeto=${card.id}`} scroll={false} className="adm-task-open">
+                      <Link href={`/admin/projetos?view=etapas&projeto=${card.id}`} scroll={false} className="adm-task-open">
                         <strong>{card.name}</strong>
                         {card.client && <small>{card.client}</small>}
                       </Link>

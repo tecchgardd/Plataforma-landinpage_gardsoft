@@ -273,6 +273,8 @@ model Project {
   designUrl        String?           @map("design_url")
   docsUrl          String?           @map("docs_url")
   notes            String?
+  /// Arquivado: some do quadro e da barra de projetos, mas mantém tudo (pode ser desarquivado)
+  archivedAt       DateTime?         @map("archived_at")
   createdAt        DateTime          @default(now()) @map("created_at")
   updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at")
   tasks            ProjectTask[]
@@ -285,6 +287,7 @@ model Project {
 
   @@index([clientId])
   @@index([stage, position])
+  @@index([archivedAt])
   @@map("projects")
 }
 

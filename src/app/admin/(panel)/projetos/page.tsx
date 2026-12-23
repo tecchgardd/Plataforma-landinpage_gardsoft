@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { z } from "zod";
-import PageHeader from "@/components/admin/PageHeader";
 import ActionForm, { ConfirmButton } from "@/components/admin/ActionForm";
 import Avatar from "@/components/admin/Avatar";
 import { DocumentBadge, StatusBadge } from "@/components/admin/Badges";
@@ -13,12 +12,15 @@ import { shortDate } from "@/lib/admin/format";
 import QuoteList, { quoteListSelect } from "@/components/admin/QuoteList";
 import { getColumns } from "@/lib/project-columns";
 import { typeOf } from "@/lib/documents";
-import { deleteProject, deleteProjectFile, saveProject, uploadProjectFile } from "../../_actions/projects";
+import { archiveProject, deleteProject, deleteProjectFile, saveProject, uploadProjectFile } from "../../_actions/projects";
 import Board, { type Card } from "./Board";
 import ModalShell from "./ModalShell";
 import ProjectFields from "./ProjectFields";
 import { Updates } from "./ProjectParts";
 import TaskBoard from "./TaskBoard";
+import ProjectPicker, { type PickerProject } from "./ProjectPicker";
+import { Empty } from "@/components/admin/PageHeader";
+import { DONE_STATUS } from "@/lib/project-tasks";
 import Can from "@/components/admin/Can";
 
 export const metadata = { title: "Projetos" };
@@ -31,21 +33,25 @@ const linkLabels = [
   { key: "url", label: "Site no ar" },
 ] as const;
 
-export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ projeto?: string }> }) {
+const isUuid = (v?: string): v is string => Boolean(v && z.uuid().safeParse(v).success);
+const taskInclude = { assignee: { select: { id: true, name: true, image: true } } } as const;
+
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ projeto?: string; p?: string; view?: string }> }) {
   await requireAccess("projetos", 1);
-  const { projeto } = await searchParams;
-  const openId = projeto && z.uuid().safeParse(projeto).success ? projeto : null;
+  const { projeto, p, view: viewParam } = await searchParams;
+  const view = viewParam === "etapas" ? "etapas" : "tarefas";
+  const openId = isUuid(projeto) ? projeto : null;
   const today = new Date().toISOString().slice(0, 10);
   const access = await getAccess();
   const level = access?.level("projetos") ?? 0;
 
-  const [columns, projects, open, clients, team] = await Promise.all([
+  const [columns, allProjects, open, clients, team] = await Promise.all([
     getColumns(),
     prisma.project.findMany({
       include: {
         client: { select: { name: true, company: true } },
         owner: { select: { name: true, image: true } },
-        tasks: { select: { done: true } },
+        tasks: { select: { done: true, dueDate: true } },
         _count: { select: { files: true } },
         quotes: { select: { number: true }, orderBy: { createdAt: "desc" }, take: 1 },
       },
@@ -58,10 +64,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             client: { select: { id: true, name: true, company: true, phone: true } },
             lead: { select: { id: true, name: true, status: true } },
             owner: { select: { name: true, image: true } },
-            tasks: {
-              include: { assignee: { select: { id: true, name: true, image: true } } },
-              orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-            },
+            tasks: { include: taskInclude, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
             updates: { orderBy: { createdAt: "desc" }, take: 100 },
             files: { select: { id: true, name: true, label: true, size: true, mime: true, createdAt: true }, orderBy: { createdAt: "desc" } },
             projectDocuments: { select: { id: true, number: true, title: true, type: true, status: true, version: true }, orderBy: { updatedAt: "desc" } },
@@ -70,9 +73,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         })
       : null,
     openId ? prisma.client.findMany({ select: { id: true, name: true, company: true }, orderBy: { name: "asc" } }) : [],
-    openId ? getTeam() : [],
+    getTeam(),
   ]);
 
+  // Arquivados saem do quadro e da lista principal; ficam só na seção "Arquivados" da barra.
+  const projects = allProjects.filter((pr) => !pr.archivedAt);
+  const archivedProjects = allProjects.filter((pr) => pr.archivedAt);
   // Projetos em colunas de entrega não atrasam nem contam como "em andamento".
   const doneIds = new Set(columns.filter((c) => c.done).map((c) => c.id));
   const cards: Card[] = projects.map((p) => {
@@ -95,25 +101,155 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   });
   const inProgress = projects.filter((p) => !doneIds.has(p.stage)).length;
 
+  // Visão "Tarefas": projeto escolhido na barra lateral (ou o aberto por link), senão o primeiro em andamento.
+  const known = new Set(allProjects.map((pr) => pr.id));
+  const selectedId =
+    view === "tarefas"
+      ? ([p, openId].find((id) => isUuid(id ?? undefined) && known.has(id!)) ??
+        projects.find((pr) => !doneIds.has(pr.stage))?.id ??
+        projects[0]?.id ??
+        null)
+      : null;
+  const selected = selectedId
+    ? selectedId === open?.id
+      ? open
+      : await prisma.project.findUnique({
+          where: { id: selectedId },
+          include: {
+            client: { select: { id: true, name: true, company: true } },
+            owner: { select: { name: true, image: true } },
+            tasks: { include: taskInclude, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
+          },
+        })
+    : null;
+  const toPicker = (pr: (typeof allProjects)[number]): PickerProject => {
+    const due = fromDbDate(pr.dueDate);
+    const pending = pr.tasks.filter((t) => !t.done);
+    return {
+      id: pr.id,
+      name: pr.name,
+      client: pr.client ? (pr.client.company ?? pr.client.name) : null,
+      stage: pr.stage,
+      open: pending.length,
+      total: pr.tasks.length,
+      late:
+        !doneIds.has(pr.stage) &&
+        (Boolean(due && due < today) || pending.some((t) => { const d = fromDbDate(t.dueDate); return Boolean(d && d < today); })),
+    };
+  };
+  const picker = projects.map(toPicker);
+  const archivedPicker = archivedProjects.map(toPicker);
+  const toItems = (tasks: NonNullable<typeof selected>["tasks"]) =>
+    tasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      status: t.status,
+      priority: t.priority,
+      assignee: t.assignee,
+      dueDate: fromDbDate(t.dueDate),
+    }));
+  const closeHref = view === "etapas" ? "/admin/projetos?view=etapas" : `/admin/projetos?p=${selectedId ?? ""}`;
+  const selectedDue = selected ? fromDbDate(selected.dueDate) : null;
+  const selectedOpen = selected ? selected.tasks.filter((t) => t.status !== DONE_STATUS).length : 0;
+
   return (
     <>
-      <PageHeader
-        title="Projetos"
-        subtitle={`Arraste os cards entre as colunas e organize o quadro do jeito da equipe. Clique para abrir o projeto. ${inProgress} em andamento.`}
-        actions={
+      <header className="adm-page-head">
+        <div>
+          <h1>Projetos</h1>
+          <p>
+            {view === "tarefas"
+              ? "Escolha um projeto na barra ao lado e organize as tarefas dele por status."
+              : "Arraste os cards entre as colunas e organize o quadro do jeito da equipe. Clique para abrir o projeto."}{" "}
+            {inProgress} em andamento.
+          </p>
+        </div>
+        <div className="adm-page-actions">
+          <nav className="adm-tabs" aria-label="Visão">
+            <Link href={`/admin/projetos${selectedId ? `?p=${selectedId}` : ""}`} className={view === "tarefas" ? "active" : ""} aria-current={view === "tarefas" ? "page" : undefined}>
+              Tarefas
+            </Link>
+            <Link href="/admin/projetos?view=etapas" className={view === "etapas" ? "active" : ""} aria-current={view === "etapas" ? "page" : undefined}>
+              Etapas
+            </Link>
+          </nav>
           <Link href="/admin/projetos/novo" className="adm-btn">
             + Novo projeto
           </Link>
-        }
-      />
-      <Board
-        columns={columns.map(({ id, name, wipLimit, done }) => ({ id, name, wipLimit, done }))}
-        cards={cards}
-        can={{ move: level >= 2, manage: level >= 2, remove: level >= 3 }}
-      />
+        </div>
+      </header>
+
+      {view === "etapas" ? (
+        <Board
+          columns={columns.map(({ id, name, wipLimit, done }) => ({ id, name, wipLimit, done }))}
+          cards={cards}
+          can={{ move: level >= 2, manage: level >= 2, remove: level >= 3 }}
+        />
+      ) : projects.length === 0 ? (
+        <Empty title="Nenhum projeto ainda">Crie o primeiro projeto para começar a organizar as tarefas.</Empty>
+      ) : (
+        <div className="adm-pj">
+          <ProjectPicker
+            projects={picker}
+            archived={archivedPicker}
+            groups={columns.map(({ id, name, done }) => ({ id, name, done }))}
+            selected={selectedId}
+            can={{ archive: level >= 2, remove: level >= 3 }}
+          />
+          <section className="adm-pj-main" aria-label={selected?.name ?? "Projeto"}>
+            {selected && (
+              <>
+                <header className="adm-pj-head">
+                  <div>
+                    <span className="adm-pj-badges">
+                      <StageBadge value={selected.stage} />
+                      {selected.archivedAt && <span className="adm-badge">Arquivado em {shortDate(selected.archivedAt)}</span>}
+                    </span>
+                    <h2>{selected.name}</h2>
+                    <div className="adm-modal-meta">
+                      {selected.client && <span>🏢 {selected.client.company ?? selected.client.name}</span>}
+                      {selected.owner && (
+                        <span className="adm-owner">
+                          <Avatar name={selected.owner.name} image={selected.owner.image} size={22} /> {selected.owner.name}
+                        </span>
+                      )}
+                      {selectedDue && <span className={selectedDue < today && !doneIds.has(selected.stage) ? "adm-pj-late" : ""}>📅 Entrega {shortDate(selectedDue)}</span>}
+                      <span>
+                        {selected.tasks.length === 0 ? "Nenhuma tarefa" : `${selectedOpen} aberta${selectedOpen === 1 ? "" : "s"} de ${selected.tasks.length}`}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="adm-pj-head-actions">
+                    {selected.archivedAt && level >= 2 && (
+                      <form action={archiveProject.bind(null, selected.id, false)}>
+                        <button type="submit" className="adm-btn small">
+                          Desarquivar
+                        </button>
+                      </form>
+                    )}
+                    <Link href={`/admin/projetos?p=${selected.id}&projeto=${selected.id}`} scroll={false} className="adm-btn ghost small">
+                      Detalhes do projeto
+                    </Link>
+                  </div>
+                </header>
+                <TaskBoard
+                  key={selected.id}
+                  projectId={selected.id}
+                  tasks={toItems(selected.tasks)}
+                  team={team}
+                  me={access?.user.id ?? ""}
+                  today={today}
+                  canEdit={level >= 2}
+                />
+              </>
+            )}
+          </section>
+        </div>
+      )}
 
       {open && (
-        <ModalShell title={open.name}>
+        <ModalShell title={open.name} closeHref={closeHref}>
           <header className="adm-modal-head">
             <StageBadge value={open.stage} />
             <h2>{open.name}</h2>
@@ -148,25 +284,20 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           </header>
 
           <div className="adm-modal-body">
-            <section className="adm-modal-tasks">
-              <h3>Tarefas</h3>
-              <TaskBoard
-                projectId={open.id}
-                tasks={open.tasks.map((t) => ({
-                  id: t.id,
-                  title: t.title,
-                  description: t.description,
-                  status: t.status,
-                  priority: t.priority,
-                  assignee: t.assignee,
-                  dueDate: fromDbDate(t.dueDate),
-                }))}
-                team={team}
-                me={access?.user.id ?? ""}
-                today={today}
-                canEdit={level >= 2}
-              />
-            </section>
+            {/* Na visão de tarefas o quadro já está atrás do modal: aqui ele só aparece na visão de etapas. */}
+            {view === "etapas" && (
+              <section className="adm-modal-tasks">
+                <h3>Tarefas</h3>
+                <TaskBoard
+                  projectId={open.id}
+                  tasks={toItems(open.tasks)}
+                  team={team}
+                  me={access?.user.id ?? ""}
+                  today={today}
+                  canEdit={level >= 2}
+                />
+              </section>
+            )}
             <div className="adm-modal-main">
               {open.description && (
                 <section>
@@ -238,6 +369,13 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                     </ul>
                   )}
                 </section>
+              </Can>
+              <Can module="projetos" level={2}>
+                <form action={archiveProject.bind(null, open.id, !open.archivedAt)}>
+                  <button type="submit" className="adm-btn ghost">
+                    {open.archivedAt ? "Desarquivar projeto" : "Arquivar projeto"}
+                  </button>
+                </form>
               </Can>
               <Can module="projetos" level={3}>
                 <ConfirmButton

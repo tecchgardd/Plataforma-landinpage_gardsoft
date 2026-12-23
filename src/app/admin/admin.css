@@ -2354,6 +2354,244 @@
   flex: 1;
 }
 
+/* projetos: barra de seleção + kanban de tarefas do projeto */
+.adm-pj {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.adm-pj-side {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.adm-pj-search {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.adm-pj-search input {
+  width: 100%;
+}
+.adm-pj-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 8px 10px;
+}
+.adm-pj-list section + section {
+  margin-top: 6px;
+}
+.adm-pj-list h4 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 6px;
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.adm-pj-list h4 span {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.adm-pj-list ul {
+  display: grid;
+  gap: 2px;
+}
+.adm-pj-list li {
+  position: relative;
+}
+.adm-pj-list li a {
+  padding-right: 40px;
+}
+.adm-root .adm-pj-menu {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  width: 32px;
+  height: 32px;
+  border-color: transparent;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.adm-pj-list li:hover .adm-pj-menu,
+.adm-pj-list li:focus-within .adm-pj-menu,
+.adm-pj-list li a.active ~ .adm-pj-menu,
+.adm-root .adm-pj-menu.is-open {
+  opacity: 1;
+}
+.adm-root .adm-pj-menu:hover {
+  background: var(--surface);
+  border-color: var(--line);
+}
+@media (hover: none) {
+  .adm-root .adm-pj-menu {
+    opacity: 1;
+  }
+}
+.adm-pj-list li.archived strong {
+  color: var(--muted);
+}
+.adm-pj-archived {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--line);
+}
+.adm-pj-toggles {
+  display: flex;
+  border-top: 1px solid var(--line);
+}
+.adm-pj-toggles button {
+  flex: 1;
+  padding: 10px;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+}
+.adm-pj-toggles button + button {
+  border-left: 1px solid var(--line);
+}
+.adm-pj-toggles button:hover {
+  background: var(--bg-soft);
+}
+.adm-pj-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.adm-pj-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.adm-pj-list a {
+  display: grid;
+  gap: 2px;
+  padding: 9px 10px 10px 12px;
+  border-radius: 12px;
+  border-left: 3px solid transparent;
+  color: inherit;
+  transition: background-color 0.15s;
+}
+.adm-pj-list a:hover {
+  background: var(--bg-soft);
+}
+.adm-pj-list a.active {
+  background: var(--bg-tint);
+  border-left-color: var(--blue);
+}
+.adm-pj-list a strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.adm-pj-list a.active strong {
+  color: var(--blue);
+}
+.adm-pj-list a small {
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-pj-item-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.adm-pj-item-foot .late {
+  color: var(--err);
+  font-weight: 600;
+}
+.adm-pj-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+.adm-pj-list a.active .adm-pj-bar {
+  background: var(--surface);
+}
+.adm-pj-bar span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+.adm-pj-none {
+  padding: 16px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.adm-pj-main {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px 22px 22px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.adm-pj-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.adm-pj-head > div {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.adm-pj-head .adm-badge {
+  justify-self: start;
+}
+.adm-pj-head h2 {
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.adm-pj-late {
+  color: var(--err);
+  font-weight: 600;
+}
+.adm-pj-main .adm-todo-col {
+  min-height: 360px;
+}
+@media (max-width: 1100px) {
+  .adm-pj {
+    grid-template-columns: 1fr;
+  }
+  .adm-pj-side {
+    position: static;
+    max-height: 340px;
+  }
+}
+
 /* tarefas do projeto: mini-quadro por status */
 .adm-modal-tasks {
   grid-column: 1 / -1;

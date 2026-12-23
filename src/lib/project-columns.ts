@@ -13,5 +13,5 @@ export const getColumns = cache(
     }),
 );
 
-/** Filtro do Prisma para projetos em andamento (fora das colunas de entrega). */
-export const activeProject = { column: { done: false } } satisfies Prisma.ProjectWhereInput;
+/** Filtro do Prisma para projetos em andamento (fora das colunas de entrega e não arquivados). */
+export const activeProject = { column: { done: false }, archivedAt: null } satisfies Prisma.ProjectWhereInput;

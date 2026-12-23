@@ -108,13 +108,29 @@ export async function moveProjectTo(id: string, stage: string, index: number) {
   refresh();
 }
 
-export async function deleteProject(id: string) {
+/** Exclui o projeto com tarefas, atualizações e anexos, sem sair da tela (barra de projetos). */
+export async function removeProject(id: string) {
   const user = await requireAccess("projetos", 3);
   const project = await prisma.project.findUnique({ where: { id }, select: { name: true } });
   await prisma.project.deleteMany({ where: { id } });
   if (project) await logActivity(user, "excluiu", "projeto", `Excluiu o projeto ${project.name}`, id);
   refresh();
+}
+
+export async function deleteProject(id: string) {
+  await removeProject(id);
   redirect("/admin/projetos");
+}
+
+/** Arquiva (some do quadro e da barra) ou desarquiva o projeto; nada é apagado. */
+export async function archiveProject(id: string, archived: boolean) {
+  const user = await requireAccess("projetos", 2);
+  const project = await prisma.project.findUnique({ where: { id }, select: { name: true } });
+  if (!project) return;
+  await prisma.project.update({ where: { id }, data: { archivedAt: archived ? new Date() : null } });
+  await systemNote(id, user.name, archived ? "Projeto arquivado." : "Projeto desarquivado.");
+  await logActivity(user, archived ? "arquivou" : "desarquivou", "projeto", `${archived ? "Arquivou" : "Desarquivou"} o projeto ${project.name}`, id);
+  refresh();
 }
 
 /* ---------- colunas do quadro ---------- */
