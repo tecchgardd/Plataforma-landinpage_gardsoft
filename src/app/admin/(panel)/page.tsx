@@ -33,7 +33,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const inMonth = { gte: month.start, lt: month.end };
   const today = new Date().toISOString().slice(0, 10);
   const in14 = new Date(`${new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10)}T00:00:00Z`);
-  const open = { status: { notIn: ["fechado", "perdido"] } };
+  const open = { status: { notIn: ["fechado", "perdido"] }, archivedAt: null };
 
   const [monthLeads, byStatusRaw, byTempRaw, recent, dueSoon, inProgressProjects, soldProjects, negotiating, campaigns] = await Promise.all([
     prisma.lead.findMany({
@@ -42,7 +42,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     }),
     prisma.lead.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.lead.groupBy({ by: ["temperature"], where: open, _count: { _all: true } }),
-    prisma.lead.findMany({ orderBy: { createdAt: "desc" }, take: 6 }),
+    prisma.lead.findMany({ where: { archivedAt: null }, orderBy: { createdAt: "desc" }, take: 6 }),
     prisma.project.findMany({
       where: { ...activeProject, dueDate: { not: null, lt: in14 } },
       orderBy: { dueDate: "asc" },

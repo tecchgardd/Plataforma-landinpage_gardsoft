@@ -20,7 +20,7 @@ export default async function UsersPage() {
       sessions: { select: { updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 1 },
       _count: {
         select: {
-          leads: { where: { status: { notIn: ["fechado", "perdido"] } } },
+          leads: { where: { status: { notIn: ["fechado", "perdido"] }, archivedAt: null } },
           clients: true,
           projects: { where: activeProject },
         },

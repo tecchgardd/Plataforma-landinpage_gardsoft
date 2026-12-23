@@ -87,6 +87,16 @@ export async function recoverLead(id: string) {
   revalidatePath("/admin", "layout");
 }
 
+/** Arquiva (sai da lista e do painel) ou desarquiva o lead; nada é apagado. */
+export async function archiveLead(id: string, archived: boolean) {
+  const user = await requireAccess("leads", 2);
+  const lead = await prisma.lead.findUnique({ where: { id }, select: { name: true } });
+  if (!lead) return;
+  await prisma.lead.update({ where: { id }, data: { archivedAt: archived ? new Date() : null } });
+  await logActivity(user, archived ? "arquivou" : "desarquivou", "lead", `${archived ? "Arquivou" : "Desarquivou"} o lead ${lead.name}`, id);
+  revalidatePath("/admin", "layout");
+}
+
 export async function deleteLead(id: string) {
   const user = await requireAccess("leads", 3);
   const lead = await prisma.lead.findUnique({ where: { id }, select: { name: true } });

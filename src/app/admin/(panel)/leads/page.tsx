@@ -7,11 +7,11 @@ import { getAccess, requireAccess } from "@/lib/access";
 import { dateTime, phoneLink } from "@/lib/admin/format";
 import { labelOf, leadGroups, leadSources, leadStatuses, temperatures } from "@/lib/admin/options";
 import { parseMonth } from "@/lib/admin/month";
-import { LeadMenu, RecoverButton, StatusSelect } from "./RowActions";
+import { LeadMenu, RecoverButton, StatusSelect, UnarchiveButton } from "./RowActions";
 
 export const metadata = { title: "Leads" };
 
-type Search = { q?: string; grupo?: string; status?: string; temperatura?: string; campanha?: string; mes?: string };
+type Search = { q?: string; grupo?: string; status?: string; temperatura?: string; campanha?: string; mes?: string; arquivados?: string };
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<Search> }) {
   await requireAccess("leads", 1);
@@ -32,13 +32,17 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   if (params.campanha && /^[0-9a-f-]{36}$/i.test(params.campanha)) base.campaignId = params.campanha;
   const month = params.mes ? parseMonth(params.mes) : null;
   if (month) base.createdAt = { gte: month.start, lt: month.end };
+  // Arquivados ficam só na aba própria; as outras abas e contagens mostram os ativos.
+  const archivedView = params.arquivados === "1";
+  const archivedCountWhere: Prisma.LeadWhereInput = { ...base, archivedAt: { not: null } };
+  base.archivedAt = archivedView ? { not: null } : null;
 
   // Aba (grupo de status) e, opcionalmente, um status específico.
   const group = leadGroups.find((g) => g.value === params.grupo);
   const status = leadStatuses.find((s) => s.value === params.status)?.value;
   const statusWhere = status ?? (group ? { in: [...group.statuses] } : undefined);
 
-  const [rows, counts, campaignList] = await Promise.all([
+  const [rows, counts, campaignList, archivedCount] = await Promise.all([
     prisma.lead.findMany({
       where: statusWhere ? { ...base, status: statusWhere } : base,
       include: {
@@ -52,6 +56,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     }),
     prisma.lead.groupBy({ by: ["status"], where: base, _count: { _all: true } }),
     prisma.campaign.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.lead.count({ where: archivedCountWhere }),
   ]);
 
   const countOf = (statuses: readonly string[]) =>
@@ -66,6 +71,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       mes: month?.key,
       grupo: group?.value,
       status,
+      arquivados: archivedView ? "1" : undefined,
       ...changes,
     };
     const sp = new URLSearchParams(Object.entries(next).filter((e): e is [string, string] => Boolean(e[1])));
@@ -87,23 +93,35 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       />
 
       <nav className="adm-tabs" aria-label="Filtros rápidos">
-        <Link href={href({ grupo: undefined, status: undefined })} className={!group && !status ? "active" : ""}>
-          Todos <span>{total}</span>
+        <Link
+          href={href({ grupo: undefined, status: undefined, arquivados: undefined })}
+          className={!group && !status && !archivedView ? "active" : ""}
+        >
+          {archivedView ? "Ativos" : "Todos"} {!archivedView && <span>{total}</span>}
         </Link>
         {leadGroups.map((g) => (
           <Link
             key={g.value}
-            href={href({ grupo: g.value, status: undefined })}
-            className={group?.value === g.value && !status ? "active" : ""}
+            href={href({ grupo: g.value, status: undefined, arquivados: undefined })}
+            className={group?.value === g.value && !status && !archivedView ? "active" : ""}
           >
-            {g.label} <span>{countOf(g.statuses)}</span>
+            {g.label} {!archivedView && <span>{countOf(g.statuses)}</span>}
           </Link>
         ))}
+        {(archivedCount > 0 || archivedView) && (
+          <Link
+            href={href({ grupo: undefined, status: undefined, arquivados: archivedView ? undefined : "1" })}
+            className={archivedView ? "active" : ""}
+          >
+            Arquivados <span>{archivedCount}</span>
+          </Link>
+        )}
       </nav>
 
       <form className="adm-filters" method="get">
         {group && <input type="hidden" name="grupo" value={group.value} />}
         {month && <input type="hidden" name="mes" value={month.key} />}
+        {archivedView && <input type="hidden" name="arquivados" value="1" />}
         <input name="q" placeholder="Buscar por nome, e-mail, telefone ou empresa" defaultValue={q} />
         <select name="status" defaultValue={status ?? ""} aria-label="Status">
           <option value="">Todos os status</option>
@@ -152,7 +170,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       )}
 
       {rows.length === 0 ? (
-        <Empty title="Nenhum lead encontrado">Ajuste os filtros ou cadastre um lead manualmente.</Empty>
+        archivedView ? (
+          <Empty title="Nenhum lead arquivado">Arquive pelo menu ⋯ de um lead para tirá-lo da lista sem excluir.</Empty>
+        ) : (
+          <Empty title="Nenhum lead encontrado">Ajuste os filtros ou cadastre um lead manualmente.</Empty>
+        )
       ) : (
         <div className="adm-table-wrap adm-card flush">
           <table className="adm-table adm-leads-table">
@@ -176,7 +198,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                 const wa = phoneLink(lead.phone);
                 const quote = lead.quotes[0] ?? null;
                 return (
-                  <tr key={lead.id} className={lead.status === "perdido" ? "is-muted" : ""}>
+                  <tr key={lead.id} className={lead.status === "perdido" || archivedView ? "is-muted" : ""}>
                     <td>
                       <div className="adm-row-main">
                         <Avatar name={lead.name} size={36} />
@@ -217,7 +239,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                     <td className="opt">{dateTime(lead.createdAt)}</td>
                     <td>
                       <div className="adm-row-actions">
-                        {lead.status === "perdido" && level >= 2 && <RecoverButton id={lead.id} />}
+                        {archivedView
+                          ? level >= 2 && <UnarchiveButton id={lead.id} />
+                          : lead.status === "perdido" && level >= 2 && <RecoverButton id={lead.id} />}
                         {wa && (
                           <a
                             href={wa}
@@ -232,7 +256,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                           </a>
                         )}
                         <LeadMenu
-                          lead={{ id: lead.id, name: lead.name, status: lead.status, email: lead.email, whatsapp: wa, clientId: lead.clientId, quote }}
+                          lead={{ id: lead.id, name: lead.name, status: lead.status, email: lead.email, whatsapp: wa, clientId: lead.clientId, quote, archived: Boolean(lead.archivedAt) }}
                           level={level}
                           canQuote={canQuote}
                         />

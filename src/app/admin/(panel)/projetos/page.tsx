@@ -12,7 +12,7 @@ import { shortDate } from "@/lib/admin/format";
 import QuoteList, { quoteListSelect } from "@/components/admin/QuoteList";
 import { getColumns } from "@/lib/project-columns";
 import { typeOf } from "@/lib/documents";
-import { archiveProject, deleteProject, deleteProjectFile, saveProject, uploadProjectFile } from "../../_actions/projects";
+import { archiveProject, archiveProjectAndClose, deleteProject, deleteProjectFile, saveProject, uploadProjectFile } from "../../_actions/projects";
 import Board, { type Card } from "./Board";
 import ModalShell from "./ModalShell";
 import ProjectFields from "./ProjectFields";
@@ -371,7 +371,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                 </section>
               </Can>
               <Can module="projetos" level={2}>
-                <form action={archiveProject.bind(null, open.id, !open.archivedAt)}>
+                <form action={open.archivedAt ? archiveProject.bind(null, open.id, false) : archiveProjectAndClose.bind(null, open.id)}>
                   <button type="submit" className="adm-btn ghost">
                     {open.archivedAt ? "Desarquivar projeto" : "Arquivar projeto"}
                   </button>

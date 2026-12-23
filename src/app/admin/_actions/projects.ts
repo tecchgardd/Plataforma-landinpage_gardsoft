@@ -133,6 +133,12 @@ export async function archiveProject(id: string, archived: boolean) {
   refresh();
 }
 
+/** Arquiva pelo modal: fecha o projeto e volta para a lista (ele não aparece mais nela). */
+export async function archiveProjectAndClose(id: string) {
+  await archiveProject(id, true);
+  redirect("/admin/projetos");
+}
+
 /* ---------- colunas do quadro ---------- */
 
 export type ColumnResult = { error?: string };

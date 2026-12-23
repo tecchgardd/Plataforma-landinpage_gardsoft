@@ -58,6 +58,8 @@ export default function ProjectPicker({
 
   async function archive(p: PickerProject, value: boolean) {
     await archiveProject(p.id, value);
+    // Arquivou o projeto aberto: ele sai da tela e abre o primeiro da lista.
+    if (value && p.id === selected) router.replace("/admin/projetos", { scroll: false });
     router.refresh();
   }
 

@@ -234,6 +234,8 @@ model Lead {
   ownerId     String?   @map("owner_id")
   owner       User?     @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   notes       String?
+  /// Arquivado: sai da lista de leads e do painel, mas continua nos relatórios (pode ser desarquivado)
+  archivedAt  DateTime? @map("archived_at")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
   projects    Project[]
@@ -241,6 +243,7 @@ model Lead {
 
   @@index([status])
   @@index([campaignId])
+  @@index([archivedAt])
   @@map("leads")
 }
 

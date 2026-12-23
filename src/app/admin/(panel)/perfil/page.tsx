@@ -17,7 +17,7 @@ export default async function ProfilePage() {
       select: { name: true, username: true, email: true, phone: true, jobTitle: true, image: true },
     }),
     Promise.all([
-      prisma.lead.count({ where: { ownerId: me.id, status: { notIn: ["fechado", "perdido"] } } }),
+      prisma.lead.count({ where: { ownerId: me.id, status: { notIn: ["fechado", "perdido"] }, archivedAt: null } }),
       prisma.client.count({ where: { ownerId: me.id } }),
       prisma.project.count({ where: { ownerId: me.id, ...activeProject } }),
     ]),

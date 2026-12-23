@@ -1,7 +1,7 @@
 "use client";
 
 import { useOptimistic, useTransition } from "react";
-import { convertLead, deleteLead, recoverLead, setLeadStatus } from "../../_actions/leads";
+import { archiveLead, convertLead, deleteLead, recoverLead, setLeadStatus } from "../../_actions/leads";
 import { labelOf, leadStatuses } from "@/lib/admin/options";
 import Dropdown, { MenuAction, MenuAnchor, MenuLabel, MenuLink, MenuSeparator, RowMenu, menuIcons } from "@/components/admin/Dropdown";
 
@@ -44,6 +44,25 @@ export function StatusSelect({ id, value, name, disabled }: { id: string; value:
   );
 }
 
+const archiveIcon = (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 4h18v4H3zM5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
+  </svg>
+);
+
+/** Devolve um lead arquivado para a lista. */
+export function UnarchiveButton({ id }: { id: string }) {
+  const [pending, startTransition] = useTransition();
+  return (
+    <button type="button" className="adm-row-btn" disabled={pending} onClick={() => startTransition(() => archiveLead(id, false))}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />
+      </svg>
+      {pending ? "Desarquivando…" : "Desarquivar"}
+    </button>
+  );
+}
+
 /** Repescagem: devolve um lead sem interesse para a fila de contato. */
 export function RecoverButton({ id }: { id: string }) {
   const [pending, startTransition] = useTransition();
@@ -71,6 +90,7 @@ type LeadRow = {
   whatsapp: string | null;
   clientId: string | null;
   quote: { id: string; number: string } | null;
+  archived: boolean;
 };
 
 /** Menu "⋯" da linha: abre a ficha e os documentos na janela central e reúne as ações do lead. */
@@ -110,7 +130,16 @@ export function LeadMenu({ lead, level, canQuote }: { lead: LeadRow; level: numb
       {level >= 2 && (
         <>
           <MenuSeparator />
-          {lead.status === "perdido" && (
+          {lead.archived ? (
+            <MenuAction onSelect={() => archiveLead(lead.id, false)} icon={menuIcons.recover}>
+              Desarquivar
+            </MenuAction>
+          ) : (
+            <MenuAction onSelect={() => archiveLead(lead.id, true)} icon={archiveIcon}>
+              Arquivar
+            </MenuAction>
+          )}
+          {lead.status === "perdido" && !lead.archived && (
             <MenuAction onSelect={() => recoverLead(lead.id)} icon={menuIcons.recover}>
               Repescar
             </MenuAction>
