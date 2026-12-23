@@ -1,80 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useTransition } from "react";
 import type { FormState } from "@/lib/admin/form";
-import { addNote, addTask, deleteNote, deleteTask, toggleTask } from "../../_actions/projects";
-
-type Task = { id: string; title: string; done: boolean };
-
-/** Checklist do projeto com adição, marcação e exclusão. */
-export function Checklist({ projectId, tasks }: { projectId: string; tasks: Task[] }) {
-  const [items, update] = useOptimistic(tasks, (state: Task[], change: { id: string; done?: boolean; remove?: boolean }) =>
-    change.remove ? state.filter((t) => t.id !== change.id) : state.map((t) => (t.id === change.id ? { ...t, done: change.done ?? t.done } : t)),
-  );
-  const [title, setTitle] = useState("");
-  const [pending, startTransition] = useTransition();
-  const done = items.filter((t) => t.done).length;
-
-  return (
-    <div className="adm-checklist">
-      {items.length > 0 && (
-        <div className="adm-progress" aria-label={`${done} de ${items.length} concluídas`}>
-          <span style={{ width: `${(done / items.length) * 100}%` }} />
-          <small>
-            {done}/{items.length}
-          </small>
-        </div>
-      )}
-      <ul>
-        {items.map((t) => (
-          <li key={t.id} className={t.done ? "done" : ""}>
-            <label>
-              <input
-                type="checkbox"
-                checked={t.done}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  startTransition(async () => {
-                    update({ id: t.id, done: checked });
-                    await toggleTask(t.id, checked);
-                  });
-                }}
-              />
-              <span>{t.title}</span>
-            </label>
-            <button
-              type="button"
-              aria-label={`Remover ${t.title}`}
-              onClick={() =>
-                startTransition(async () => {
-                  update({ id: t.id, remove: true });
-                  await deleteTask(t.id);
-                })
-              }
-            >
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="adm-inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const value = title.trim();
-          if (!value) return;
-          setTitle("");
-          startTransition(() => addTask(projectId, value));
-        }}
-      >
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nova tarefa (ex.: Configurar domínio)" maxLength={200} />
-        <button type="submit" className="adm-btn small" disabled={pending || !title.trim()}>
-          Adicionar
-        </button>
-      </form>
-    </div>
-  );
-}
+import { addNote, deleteNote } from "../../_actions/projects";
 
 type Note = { id: string; text: string; author: string | null; kind: string; createdAt: string };
 

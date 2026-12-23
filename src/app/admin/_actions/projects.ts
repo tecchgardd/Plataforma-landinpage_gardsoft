@@ -7,6 +7,7 @@ import { prisma, toDbDate } from "@/lib/prisma";
 import { requireAccess } from "@/lib/access";
 import { logActivity } from "@/lib/activity";
 import { readUpload } from "@/lib/files";
+import { DONE_STATUS, isTaskPriority, isTaskStatus, statusLabel } from "@/lib/project-tasks";
 import { firstError, formObject, optionalDate, optionalText, optionalUuid, type FormState } from "@/lib/admin/form";
 
 const optionalUrl = z
@@ -200,32 +201,134 @@ export async function deleteColumn(id: string, moveTo: string): Promise<ColumnRe
   return {};
 }
 
-/* ---------- checklist ---------- */
+/* ---------- tarefas ---------- */
 
-export async function addTask(projectId: string, title: string) {
-  await requireAccess("projetos", 2);
-  const clean = title.trim().slice(0, 200);
-  if (!clean) return;
-  const last = await prisma.projectTask.aggregate({ where: { projectId }, _max: { position: true } });
-  await prisma.projectTask.create({ data: { projectId, title: clean, position: (last._max.position ?? -1) + 1 } });
-  refresh();
+export type TaskResult = { error?: string };
+
+const taskSchema = z.object({
+  title: z.string().trim().min(1, "Dê um título para a tarefa.").max(200, "Use um título com até 200 caracteres."),
+  description: z
+    .string()
+    .trim()
+    .max(4000)
+    .transform((v) => v || null),
+  status: z.string().refine(isTaskStatus, "Status inválido."),
+  priority: z.string().refine(isTaskPriority, "Prioridade inválida."),
+  assigneeId: z
+    .string()
+    .trim()
+    .max(60)
+    .nullable()
+    .transform((v) => v || null),
+  dueDate: z
+    .string()
+    .trim()
+    .nullable()
+    .refine((v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v), "Prazo inválido.")
+    .transform((v) => v || null),
+});
+
+export type TaskInput = z.input<typeof taskSchema>;
+
+async function assigneeExists(id: string | null) {
+  return !id || Boolean(await prisma.user.findUnique({ where: { id }, select: { id: true } }));
 }
 
-export async function toggleTask(id: string, done: boolean) {
+/** Nova tarefa no fim da coluna de status escolhida. */
+export async function createTask(projectId: string, input: TaskInput): Promise<TaskResult> {
   const user = await requireAccess("projetos", 2);
-  const task = await prisma.projectTask.update({
-    where: { id },
-    data: { done },
-    select: { title: true, projectId: true, project: { select: { name: true } } },
+  const parsed = taskSchema.safeParse(input);
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { name: true } });
+  if (!project) return { error: "Projeto não encontrado. Recarregue a página." };
+  if (!(await assigneeExists(parsed.data.assigneeId))) return { error: "Responsável não encontrado." };
+
+  const { dueDate, ...data } = parsed.data;
+  const last = await prisma.projectTask.aggregate({ where: { projectId, status: data.status }, _max: { position: true } });
+  await prisma.projectTask.create({
+    data: {
+      ...data,
+      projectId,
+      dueDate: toDbDate(dueDate),
+      done: data.status === DONE_STATUS,
+      position: (last._max.position ?? -1) + 1,
+    },
   });
-  if (done) await logActivity(user, "concluiu", "projeto", `Concluiu "${task.title}" em ${task.project.name}`, task.projectId);
+  await logActivity(user, "criou", "projeto", `Criou a tarefa "${data.title}" em ${project.name}`, projectId);
   refresh();
+  return {};
 }
 
-export async function deleteTask(id: string) {
-  await requireAccess("projetos", 2);
-  await prisma.projectTask.deleteMany({ where: { id } });
+/** Edita título, detalhes, status, prioridade, responsável e prazo. */
+export async function updateTask(id: string, input: TaskInput): Promise<TaskResult> {
+  const user = await requireAccess("projetos", 2);
+  const parsed = taskSchema.safeParse(input);
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const before = await prisma.projectTask.findUnique({
+    where: { id },
+    select: { status: true, projectId: true, project: { select: { name: true } } },
+  });
+  if (!before) return { error: "Tarefa não encontrada. Recarregue a página." };
+  if (!(await assigneeExists(parsed.data.assigneeId))) return { error: "Responsável não encontrado." };
+
+  const { dueDate, ...data } = parsed.data;
+  const moved = before.status !== data.status;
+  const position = moved
+    ? ((await prisma.projectTask.aggregate({ where: { projectId: before.projectId, status: data.status }, _max: { position: true } }))._max
+        .position ?? -1) + 1
+    : undefined;
+  await prisma.projectTask.update({
+    where: { id },
+    data: { ...data, dueDate: toDbDate(dueDate), done: data.status === DONE_STATUS, ...(position !== undefined && { position }) },
+  });
+  if (moved) await taskMoved(user, before.projectId, before.project.name, data.title, before.status, data.status);
   refresh();
+  return {};
+}
+
+async function taskMoved(user: { name: string; id: string }, projectId: string, projectName: string, title: string, from: string, to: string) {
+  await systemNote(projectId, user.name, `Tarefa "${title}": ${statusLabel(from)} → ${statusLabel(to)}.`);
+  if (to === DONE_STATUS) await logActivity(user, "concluiu", "projeto", `Concluiu "${title}" em ${projectName}`, projectId);
+}
+
+/** Arrastar e soltar no mini-quadro: coloca a tarefa no status `status`, na posição `index`. */
+export async function moveTask(id: string, status: string, index: number): Promise<TaskResult> {
+  const user = await requireAccess("projetos", 2);
+  if (!isTaskStatus(status)) return { error: "Status inválido." };
+  const task = await prisma.projectTask.findUnique({
+    where: { id },
+    select: { title: true, status: true, projectId: true, project: { select: { name: true } } },
+  });
+  if (!task) return { error: "Tarefa não encontrada. Recarregue a página." };
+
+  const column = await prisma.projectTask.findMany({
+    where: { projectId: task.projectId, status, NOT: { id } },
+    orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+    select: { id: true },
+  });
+  const order = column.map((t) => t.id);
+  order.splice(Math.max(0, Math.min(Math.trunc(index) || 0, order.length)), 0, id);
+  await prisma.$transaction(
+    order.map((tid, position) =>
+      prisma.projectTask.update({
+        where: { id: tid },
+        data: tid === id ? { status, done: status === DONE_STATUS, position } : { position },
+      }),
+    ),
+  );
+  if (task.status !== status) await taskMoved(user, task.projectId, task.project.name, task.title, task.status, status);
+  refresh();
+  return {};
+}
+
+export async function deleteTask(id: string): Promise<TaskResult> {
+  const user = await requireAccess("projetos", 2);
+  const task = await prisma.projectTask.findUnique({ where: { id }, select: { title: true, projectId: true, project: { select: { name: true } } } });
+  if (!task) return {};
+  await prisma.projectTask.delete({ where: { id } });
+  await logActivity(user, "excluiu", "projeto", `Excluiu a tarefa "${task.title}" de ${task.project.name}`, task.projectId);
+  refresh();
+  return {};
 }
 
 /* ---------- atualizações ---------- */

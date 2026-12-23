@@ -2354,6 +2354,326 @@
   flex: 1;
 }
 
+/* tarefas do projeto: mini-quadro por status */
+.adm-modal-tasks {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.adm-todos {
+  display: grid;
+  gap: 14px;
+}
+.adm-todos.is-saving {
+  cursor: progress;
+}
+.adm-todos-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.adm-todos-top .adm-progress {
+  flex: 1 1 220px;
+  margin-bottom: 0;
+}
+.adm-todos-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.adm-todos-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.adm-todos-filter button b {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.adm-todos-filter button:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.adm-todos-filter button.on,
+.adm-root .adm-todos-filter select.on {
+  border-color: var(--blue);
+  background: var(--bg-tint);
+  color: var(--blue);
+}
+.adm-root .adm-todos-filter select {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 30px 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.adm-todo-new {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg-soft);
+}
+.adm-todo-new-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.adm-todo-new-row input {
+  flex: 1 1 260px;
+}
+.adm-todo-new-row select {
+  flex: 0 1 200px;
+}
+.adm-todo-new-more {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.adm-todo-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.adm-todo-field.wide {
+  grid-column: 1 / -1;
+}
+.adm-todo-field > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.adm-todo-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(200px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.adm-todo-col {
+  --dot: var(--tone-gray);
+  display: flex;
+  flex-direction: column;
+  min-height: 160px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--bg-soft);
+  border: 1px dashed transparent;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.adm-todo-col.s-fazendo {
+  --dot: var(--blue);
+}
+.adm-todo-col.s-revisao {
+  --dot: var(--tone-purple);
+}
+.adm-todo-col.s-feito {
+  --dot: var(--ok);
+}
+.adm-todo-col.over {
+  border-color: var(--blue);
+  background: var(--bg-tint);
+}
+.adm-todo-col header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 10px;
+  font-size: 13.5px;
+}
+.adm-todo-col header .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+.adm-todo-col header .count {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+  color: var(--muted);
+}
+.adm-todo-col ul {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.adm-todo {
+  --prio: transparent;
+  position: relative;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.adm-todo::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--prio);
+}
+.adm-todo.p-alta {
+  --prio: var(--err);
+}
+.adm-todo.p-baixa {
+  --prio: var(--line-strong);
+}
+.adm-todo[draggable="true"] {
+  cursor: grab;
+}
+.adm-todo.dragging {
+  opacity: 0.4;
+}
+.adm-todo.drop-before {
+  box-shadow: 0 -5px 0 -2px var(--blue), var(--shadow-sm);
+}
+.adm-todo-drop {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--blue);
+}
+.adm-todo-open {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px 10px 14px;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: inherit;
+}
+.adm-todo-open:not(:disabled):hover .adm-todo-title {
+  color: var(--blue);
+}
+.adm-todo-open:disabled {
+  cursor: default;
+}
+.adm-todo-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.s-feito .adm-todo-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.adm-todo-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.adm-todo-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.adm-todo-meta .adm-owner {
+  gap: 6px;
+  font-size: 12.5px;
+}
+.adm-todo-due.late {
+  color: var(--err);
+  font-weight: 600;
+}
+.adm-todo-prio {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.adm-todo-prio.p-alta {
+  background: var(--err-bg);
+  color: var(--err);
+}
+.adm-todo-prio.p-baixa {
+  background: var(--tone-gray-bg);
+  color: var(--tone-gray);
+}
+.adm-todo-empty {
+  margin: auto 0;
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.adm-todo-edit {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+.adm-root .adm-todo-edit :is(input, select, textarea) {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+.adm-todo-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.adm-todo-delete {
+  margin-left: auto;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: none;
+  border: 0;
+  font-size: 13px;
+  color: var(--err);
+}
+.adm-todo-delete:hover {
+  background: var(--err-bg);
+}
+@media (max-width: 900px) {
+  .adm-todo-new-more {
+    grid-template-columns: 1fr 1fr;
+  }
+  .adm-todo-board {
+    grid-template-columns: repeat(4, minmax(220px, 80vw));
+    scroll-snap-type: x mandatory;
+  }
+  .adm-todo-col {
+    scroll-snap-align: start;
+  }
+}
+
 /* atualizações */
 .adm-note-form {
   display: grid;

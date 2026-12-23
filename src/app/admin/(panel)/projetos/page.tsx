@@ -17,7 +17,8 @@ import { deleteProject, deleteProjectFile, saveProject, uploadProjectFile } from
 import Board, { type Card } from "./Board";
 import ModalShell from "./ModalShell";
 import ProjectFields from "./ProjectFields";
-import { Checklist, Updates } from "./ProjectParts";
+import { Updates } from "./ProjectParts";
+import TaskBoard from "./TaskBoard";
 import Can from "@/components/admin/Can";
 
 export const metadata = { title: "Projetos" };
@@ -35,7 +36,8 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const { projeto } = await searchParams;
   const openId = projeto && z.uuid().safeParse(projeto).success ? projeto : null;
   const today = new Date().toISOString().slice(0, 10);
-  const level = (await getAccess())?.level("projetos") ?? 0;
+  const access = await getAccess();
+  const level = access?.level("projetos") ?? 0;
 
   const [columns, projects, open, clients, team] = await Promise.all([
     getColumns(),
@@ -56,7 +58,10 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             client: { select: { id: true, name: true, company: true, phone: true } },
             lead: { select: { id: true, name: true, status: true } },
             owner: { select: { name: true, image: true } },
-            tasks: { orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
+            tasks: {
+              include: { assignee: { select: { id: true, name: true, image: true } } },
+              orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+            },
             updates: { orderBy: { createdAt: "desc" }, take: 100 },
             files: { select: { id: true, name: true, label: true, size: true, mime: true, createdAt: true }, orderBy: { createdAt: "desc" } },
             projectDocuments: { select: { id: true, number: true, title: true, type: true, status: true, version: true }, orderBy: { updatedAt: "desc" } },
@@ -143,6 +148,25 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           </header>
 
           <div className="adm-modal-body">
+            <section className="adm-modal-tasks">
+              <h3>Tarefas</h3>
+              <TaskBoard
+                projectId={open.id}
+                tasks={open.tasks.map((t) => ({
+                  id: t.id,
+                  title: t.title,
+                  description: t.description,
+                  status: t.status,
+                  priority: t.priority,
+                  assignee: t.assignee,
+                  dueDate: fromDbDate(t.dueDate),
+                }))}
+                team={team}
+                me={access?.user.id ?? ""}
+                today={today}
+                canEdit={level >= 2}
+              />
+            </section>
             <div className="adm-modal-main">
               {open.description && (
                 <section>
@@ -150,10 +174,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                   <p className="adm-prewrap">{open.description}</p>
                 </section>
               )}
-              <section>
-                <h3>Checklist</h3>
-                <Checklist projectId={open.id} tasks={open.tasks.map((t) => ({ id: t.id, title: t.title, done: t.done }))} />
-              </section>
               <section>
                 <h3>Atualizações</h3>
                 <Updates
@@ -222,7 +242,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
               <Can module="projetos" level={3}>
                 <ConfirmButton
                   action={deleteProject.bind(null, open.id)}
-                  confirm="Excluir este projeto, o checklist, as atualizações e os anexos?"
+                  confirm="Excluir este projeto, as tarefas, as atualizações e os anexos?"
                   className="adm-btn danger ghost"
                 >
                   Excluir projeto
